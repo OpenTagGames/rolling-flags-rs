@@ -68,6 +68,30 @@ export class LocalSession {
     this.game = new Room(this.file, false);
     wasm.room_fill(this.game.id, this.me >= 0);
     this.game.update();
+    if (this.wanted) this.setBots(this.wanted);
+  }
+  /* how many bots play on each team: { 1: red, 2: blue } */
+  bots() { return Object.fromEntries([1, 2].map((team) => [team, [...this.game.balls.values()].filter((b) => b.team === team && b.id !== this.me).length])); }
+  /* takes bots away or adds new ones, in the middle of a game: the state goes out of the room, is changed and goes back in */
+  setBots(wanted) {
+    this.wanted = { ...wanted };
+    wasm.room_state(this.game.id);
+    const [state] = answer();
+    for (const team of [1, 2]) {
+      const there = state.balls.filter(([id, of]) => of === team && id !== this.me);
+      const gone = new Set(there.slice(wanted[team]).map(([id]) => id));
+      state.balls = state.balls.filter(([id]) => !gone.has(id));
+      for (let n = there.length; n < wanted[team]; n++) {
+        const ids = new Set(state.balls.map(([id]) => id)), names = new Set(state.balls.map(([, , name]) => name));
+        let id = 0;
+        while (ids.has(id) || (id === 0 && this.me >= 0)) id++;
+        /* not alive yet: the game itself puts the new ball at a start of its team on the next tick */
+        state.balls.push([id, team, BOT_NAMES.find((name) => !names.has(name)) ?? `Bot ${id}`, 0, false, state.tick + 1, null, 0, [0, 0, 0], 0, 0, [0, 0, 0, 0, 0, 0]]);
+      }
+    }
+    write(JSON.stringify(state));
+    wasm.room_load(this.game.id);
+    this.game.update();
   }
   step(keys) {
     wasm.room_step(this.game.id, this.me, keys, this.botsOn);
@@ -82,6 +106,7 @@ export class LocalSession {
   close() { this.game.free(); }
 }
 const NOWHERE = { x: 0, y: 0 };
+const BOT_NAMES = ['Ash', 'Birch', 'Cedar', 'Elm', 'Fern', 'Hazel', 'Ivy', 'Juniper', 'Laurel', 'Maple', 'Olive', 'Willow'];
 
 /* Online, the server decides. To feel no delay, this page moves your ball at once and keeps the keys it has sent. When
    news from the server comes, it sets every ball to what the server says and plays the keys again that the server had not
