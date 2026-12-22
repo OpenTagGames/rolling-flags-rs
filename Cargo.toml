@@ -1,0 +1,32 @@
+[package]
+name = "rolling-flags"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Capture the flag with rolling balls: Rust and Box2D v3, as a native server and as WebAssembly."
+license = "MIT"
+publish = false
+default-run = "rolling-flags"
+
+[lib]
+name = "rolling_flags"
+crate-type = ["rlib", "staticlib"] # the staticlib is what native/build.sh turns into docs/game.wasm
+
+[dependencies]
+png = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tungstenite = "0.24"
+
+[build-dependencies]
+cc = "1"
+
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
