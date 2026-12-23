@@ -26,14 +26,18 @@ typedef struct {
 } World;
 
 static World worlds[MAX_WORLDS];
+#ifdef __wasm__
 static float buffer[BUFFER];
+#else
+static _Thread_local float buffer[BUFFER]; /* games may run on several threads, see train.rs */
+#endif
 
 EXPORT float *shared_buffer(void) { return buffer; }
 
 EXPORT int world_new(void) {
   for (int w = 0; w < MAX_WORLDS; w++) {
     if (worlds[w].used) continue;
-    b2SetLengthUnitsPerMeter(TILES_PER_METER);
+    if (b2GetLengthUnitsPerMeter() != TILES_PER_METER) b2SetLengthUnitsPerMeter(TILES_PER_METER);
     b2WorldDef def = b2DefaultWorldDef();
     def.gravity = (b2Vec2){0, 0};
     def.restitutionThreshold = BOUNCE_FROM;

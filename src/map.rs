@@ -65,6 +65,7 @@ pub struct Spawn {
     pub weight: f64,
 }
 
+#[derive(Clone)]
 pub struct GameMap {
     pub width: usize,
     pub height: usize,

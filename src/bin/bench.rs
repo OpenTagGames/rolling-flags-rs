@@ -1,4 +1,4 @@
-//! What a room costs on this computer: cargo run --release --bin bench. It prints a table and takes about four minutes.
+//! What a room costs on this computer: cargo run --release --bin bench. It prints a table and takes about six minutes.
 //!
 //! (a) the rules and the physics alone, 8 balls with keys that were recorded before
 //! (b) the same with 8 bots that think
@@ -179,6 +179,11 @@ struct Run {
     bytes: f64,
     memory: f64,
 }
+impl Run {
+    fn fits(&self) -> bool {
+        self.busy <= 0.75 && self.late <= 0.01
+    }
+}
 struct Row {
     name: &'static str,
     people: usize,
@@ -225,8 +230,11 @@ fn measure(row: &Row, listen: Option<String>, seconds: f64) {
     let mut count = ((0.6 / few.busy * 40.0) as usize).max(1);
     while good < MOST && (good == 0 || bad - good > (good / 25).max(1)) {
         count = count.min(MOST);
-        let run = bench.run(row, count);
-        if run.busy <= 0.75 && run.late <= 0.01 { good = count } else { bad = count }
+        let mut run = bench.run(row, count);
+        if !run.fits() {
+            run = bench.run(row, count); // another program may have been in the way: only two misses count
+        }
+        if run.fits() { good = count } else { bad = count }
         if bad <= 1 {
             break;
         }
@@ -289,7 +297,7 @@ impl Bench {
         } else {
             (0..count).map(|i| Box::new(Bare::new(&self.file, i as u32 + 1, (!row.bots).then(|| self.keys.clone()))) as Box<dyn Table>).collect()
         };
-        steps(&mut rooms, 1.0, count * row.people);
+        steps(&mut rooms, 2.0, count * row.people);
         let mut run = steps(&mut rooms, self.seconds, count * row.people);
         run.memory = (memory() - before) / count as f64;
         if row.people > 0 {

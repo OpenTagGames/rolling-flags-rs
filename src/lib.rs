@@ -9,3 +9,5 @@ pub mod page;
 pub mod physics;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod room;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod train;

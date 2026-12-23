@@ -1,7 +1,10 @@
 //! The physics engine: worlds that hold walls and balls. The C side is native/flag.c.
-//! All worlds must live on one thread.
+//! Worlds may live on several threads, each used by one at a time. They are made and removed one after the other.
 use crate::outline::Loop;
 use std::ffi::{c_float, c_int};
+use std::sync::{Mutex, PoisonError};
+
+static DOOR: Mutex<()> = Mutex::new(());
 
 /// A moving ball as Box2D knows it.
 #[derive(Clone, Copy, Default, Debug)]
@@ -27,7 +30,7 @@ extern "C" {
     fn ball_touched(world: c_int, ball: c_int) -> u32;
 }
 
-/// The buffer through which numbers go to C and back.
+/// The buffer through which numbers go to C and back. Each thread has its own.
 fn buffer(length: usize) -> &'static mut [f32] {
     unsafe { std::slice::from_raw_parts_mut(shared_buffer(), length) }
 }
@@ -36,7 +39,10 @@ pub struct World(c_int);
 
 impl World {
     pub fn new(walls: &[Loop]) -> World {
-        let id = unsafe { world_new() };
+        let id = {
+            let _alone = DOOR.lock().unwrap_or_else(PoisonError::into_inner);
+            unsafe { world_new() }
+        };
         assert!(id >= 0, "too many games at once");
         for corners in walls {
             assert!(corners.len() <= 16000, "this map has too many corners");
@@ -74,6 +80,7 @@ impl World {
 
 impl Drop for World {
     fn drop(&mut self) {
+        let _alone = DOOR.lock().unwrap_or_else(PoisonError::into_inner);
         unsafe { world_free(self.0) }
     }
 }
